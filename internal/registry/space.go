@@ -181,6 +181,9 @@ func NewSurface(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*reg
 					errs = append(errs, field.Invalid(p.Child("beside"), v.Spec.Beside, "a surface in a box is glued to nothing"))
 				}
 			}
+			if v.Spec.Width < 0 || v.Spec.Width > 99 {
+				errs = append(errs, field.Invalid(p.Child("width"), v.Spec.Width, "must be from 1 to 99, or 0 for half"))
+			}
 			switch v.Spec.Kind {
 			case denv1.SurfaceTerminal:
 				if v.Spec.Terminal == nil || v.Spec.Terminal.Den == "" {
