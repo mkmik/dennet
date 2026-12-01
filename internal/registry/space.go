@@ -10,21 +10,19 @@ import (
 	"k8s.io/apimachinery/pkg/api/validation"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/duration"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
-	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/names"
 
 	denv1 "mkm.pub/dennet/pkg/apis/den/v1alpha1"
 )
 
 // NewSpace returns the storage for spaces, the nodes of dense's sidebar
-// tree, and spaces/status.
+// tree, and spaces/status. Lists and watches take --field-selector spec.parent=<space>.
 func NewSpace(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*registry.Store, rest.Storage, error) {
 	s := spaceStrategy{plainStrategy{typer, names.SimpleNameGenerator, validateSpace, false}}
 	store, err := newStore(s, opts, denv1.SchemeGroupVersion.WithResource("spaces").GroupResource(), "space",
@@ -34,6 +32,10 @@ func NewSpace(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*regis
 		return nil, nil, err
 	}
 	store.TableConvertor = spaceTable{}
+	selectFields(store, func(obj runtime.Object) (*metav1.ObjectMeta, fields.Set) {
+		v := obj.(*denv1.Space)
+		return &v.ObjectMeta, fields.Set{"spec.parent": v.Spec.Parent}
+	})
 	status := *store
 	status.UpdateStrategy = spaceStatusStrategy{s}
 	return store, &statusREST{&status}, nil
@@ -154,7 +156,7 @@ func (spaceTable) ConvertToTable(_ context.Context, obj runtime.Object, _ runtim
 }
 
 // NewSurface returns the storage for surfaces, the tabs inside a Space.
-// Lists and watches take --field-selector spec.space=<space>.
+// Lists and watches take --field-selector spec.space=<space> and spec.kind=<kind>.
 func NewSurface(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*registry.Store, error) {
 	store, err := newPlain(typer, opts, denv1.SchemeGroupVersion.WithResource("surfaces").GroupResource(), "surface",
 		func() runtime.Object { return &denv1.Surface{} },
@@ -210,12 +212,10 @@ func NewSurface(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*reg
 	if err != nil {
 		return nil, err
 	}
-	store.PredicateFunc = func(l labels.Selector, f fields.Selector) storage.SelectionPredicate {
-		return storage.SelectionPredicate{Label: l, Field: f, GetAttrs: func(obj runtime.Object) (labels.Set, fields.Set, error) {
-			v := obj.(*denv1.Surface)
-			return v.Labels, generic.AddObjectMetaFieldsSet(fields.Set{"spec.space": v.Spec.Space}, &v.ObjectMeta, true), nil
-		}}
-	}
+	selectFields(store, func(obj runtime.Object) (*metav1.ObjectMeta, fields.Set) {
+		v := obj.(*denv1.Surface)
+		return &v.ObjectMeta, fields.Set{"spec.space": v.Spec.Space, "spec.kind": string(v.Spec.Kind)}
+	})
 	return store, nil
 }
 
