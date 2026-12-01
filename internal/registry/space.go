@@ -9,12 +9,15 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/validation"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/duration"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/names"
 
 	denv1 "mkm.pub/dennet/pkg/apis/den/v1alpha1"
@@ -151,8 +154,9 @@ func (spaceTable) ConvertToTable(_ context.Context, obj runtime.Object, _ runtim
 }
 
 // NewSurface returns the storage for surfaces, the tabs inside a Space.
+// Lists and watches take --field-selector spec.space=<space>.
 func NewSurface(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*registry.Store, error) {
-	return newPlain(typer, opts, denv1.SchemeGroupVersion.WithResource("surfaces").GroupResource(), "surface",
+	store, err := newPlain(typer, opts, denv1.SchemeGroupVersion.WithResource("surfaces").GroupResource(), "surface",
 		func() runtime.Object { return &denv1.Surface{} },
 		func() runtime.Object { return &denv1.SurfaceList{} },
 		func(obj runtime.Object) field.ErrorList {
@@ -203,6 +207,16 @@ func NewSurface(typer runtime.ObjectTyper, opts generic.RESTOptionsGetter) (*reg
 			}
 			return errs
 		})
+	if err != nil {
+		return nil, err
+	}
+	store.PredicateFunc = func(l labels.Selector, f fields.Selector) storage.SelectionPredicate {
+		return storage.SelectionPredicate{Label: l, Field: f, GetAttrs: func(obj runtime.Object) (labels.Set, fields.Set, error) {
+			v := obj.(*denv1.Surface)
+			return v.Labels, generic.AddObjectMetaFieldsSet(fields.Set{"spec.space": v.Spec.Space}, &v.ObjectMeta, true), nil
+		}}
+	}
+	return store, nil
 }
 
 // validRef checks that a non-empty reference could name an object.

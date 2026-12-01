@@ -19,7 +19,14 @@ func AddToScheme(s *runtime.Scheme) error {
 	}
 	metav1.AddToGroupVersion(s, SchemeGroupVersion)
 	s.AddTypeDefaultingFunc(&Den{}, func(o any) { SetDefaults(o.(*Den)) })
-	return nil
+	// Fields beyond metadata.name and metadata.namespace that field selectors take;
+	// the registry's GetAttrs must set the same ones.
+	return s.AddFieldLabelConversionFunc(SchemeGroupVersion.WithKind("Surface"), func(label, value string) (string, string, error) {
+		if label == "spec.space" {
+			return label, value, nil
+		}
+		return runtime.DefaultMetaV1FieldSelectorConversion(label, value)
+	})
 }
 
 func SetDefaults(d *Den) {
