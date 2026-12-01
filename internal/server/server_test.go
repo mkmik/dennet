@@ -186,9 +186,50 @@ func TestSpacesAndSurfaces(t *testing.T) {
 	if code := get(t, c, base+"surfaces/m-claude"); code != 200 {
 		t.Fatalf("GET surface: %d", code)
 	}
+	var sl struct {
+		Items []struct{ Spec struct{ Space string } }
+	}
+	resp, err := c.Get(base + "surfaces?fieldSelector=spec.space%3Dm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.NewDecoder(resp.Body).Decode(&sl)
+	resp.Body.Close()
+	if len(sl.Items) != 7 || sl.Items[0].Spec.Space != "m" {
+		t.Fatalf("spec.space=m should list m's 7 surfaces: %+v", sl)
+	}
+	if resp, err = c.Get(base + "surfaces?fieldSelector=spec.space%3Dother"); err != nil {
+		t.Fatal(err)
+	}
+	sl.Items = nil
+	json.NewDecoder(resp.Body).Decode(&sl)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || len(sl.Items) != 0 {
+		t.Fatalf("spec.space=other should list nothing: %d %+v", resp.StatusCode, sl)
+	}
+	for _, q := range []struct {
+		url  string
+		want int
+	}{
+		{"surfaces?fieldSelector=spec.space%3Dm,spec.kind%3Dweb", 4},
+		{"surfaces?fieldSelector=spec.kind%3Dterminal", 3},
+		{"spaces?fieldSelector=spec.parent%3Dkubecfg", 1},
+		{"spaces?fieldSelector=spec.parent%3D", 2}, // top level: kubecfg and auth
+	} {
+		var l struct{ Items []any }
+		resp, err := c.Get(base + q.url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		json.NewDecoder(resp.Body).Decode(&l)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || len(l.Items) != q.want {
+			t.Errorf("GET %s: %d, %d items, want %d", q.url, resp.StatusCode, len(l.Items), q.want)
+		}
+	}
 	req, _ := http.NewRequest("GET", base+"spaces/kubecfg", nil)
 	req.Header.Set("Accept", "application/json;as=Table;v=v1;g=meta.k8s.io")
-	resp, err := c.Do(req)
+	resp, err = c.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

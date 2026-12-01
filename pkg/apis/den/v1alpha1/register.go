@@ -1,6 +1,8 @@
 package v1alpha1
 
 import (
+	"slices"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -19,6 +21,19 @@ func AddToScheme(s *runtime.Scheme) error {
 	}
 	metav1.AddToGroupVersion(s, SchemeGroupVersion)
 	s.AddTypeDefaultingFunc(&Den{}, func(o any) { SetDefaults(o.(*Den)) })
+	// Fields beyond metadata.name and metadata.namespace that field selectors
+	// take; the registry's selectFields must set the same ones.
+	for kind, extra := range map[string][]string{"Space": {"spec.parent"}, "Surface": {"spec.space", "spec.kind"}} {
+		err := s.AddFieldLabelConversionFunc(SchemeGroupVersion.WithKind(kind), func(label, value string) (string, string, error) {
+			if slices.Contains(extra, label) {
+				return label, value, nil
+			}
+			return runtime.DefaultMetaV1FieldSelectorConversion(label, value)
+		})
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

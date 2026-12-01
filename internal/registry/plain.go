@@ -5,12 +5,16 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/validation"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/names"
 )
 
@@ -44,6 +48,18 @@ func newStore(s strategy, opts generic.RESTOptionsGetter, gr schema.GroupResourc
 		TableConvertor:            rest.NewDefaultTableConvertor(gr),
 	}
 	return store, store.CompleteWithOptions(&generic.StoreOptions{RESTOptions: opts})
+}
+
+// selectFields lets field selectors on the store match the fields attrs
+// returns, besides metadata.name and metadata.namespace. The scheme must
+// accept the same field names (see denv1.AddToScheme).
+func selectFields(store *registry.Store, attrs func(runtime.Object) (*metav1.ObjectMeta, fields.Set)) {
+	store.PredicateFunc = func(l labels.Selector, f fields.Selector) storage.SelectionPredicate {
+		return storage.SelectionPredicate{Label: l, Field: f, GetAttrs: func(obj runtime.Object) (labels.Set, fields.Set, error) {
+			m, set := attrs(obj)
+			return m.Labels, generic.AddObjectMetaFieldsSet(set, m, true), nil
+		}}
+	}
 }
 
 type plainStrategy struct {
