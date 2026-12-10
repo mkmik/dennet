@@ -70,6 +70,23 @@ func TestDenProtocol(t *testing.T) {
 		t.Fatalf("want MODIFIED with phase Running, got %v", e)
 	}
 
+	// den sends every program status record each time, [] when there are none.
+	ps := `{"status":{"programStatus":[{"state":"blocked","kind":"permission","progress":0,"app":"claude-code","msg":"Run it?"},{"id":"w","state":"done"}]}}`
+	if code, m := do("PATCH", base+"/build/status", "application/merge-patch+json", ps); code != 200 {
+		t.Fatalf("status patch: %d %v", code, m)
+	}
+	e := next(t, events)
+	got, _ := json.Marshal(e.Object["status"].(map[string]any)["programStatus"])
+	if want := `[{"app":"claude-code","kind":"permission","msg":"Run it?","progress":0,"state":"blocked"},{"id":"w","state":"done"}]`; string(got) != want {
+		t.Fatalf("programStatus: got %s, want %s", got, want)
+	}
+	if code, m := do("PATCH", base+"/build/status", "application/merge-patch+json", `{"status":{"programStatus":[]}}`); code != 200 {
+		t.Fatalf("status patch: %d %v", code, m)
+	}
+	if e := next(t, events); e.Object["status"].(map[string]any)["programStatus"] != nil {
+		t.Fatalf("programStatus [] should clear it, got %v", e.Object["status"])
+	}
+
 	// dens/log asks the den on status.socket for its history.
 	denSock := filepath.Join(dir, "d")
 	fakeDen(t, denSock, "\x1b[31mhi\x1b[0m\n")

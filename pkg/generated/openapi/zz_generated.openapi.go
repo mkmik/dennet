@@ -339,6 +339,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		v1alpha1.Host{}.OpenAPIModelName():                             schema_pkg_apis_den_v1alpha1_Host(ref),
 		v1alpha1.HostList{}.OpenAPIModelName():                         schema_pkg_apis_den_v1alpha1_HostList(ref),
 		v1alpha1.HostSpec{}.OpenAPIModelName():                         schema_pkg_apis_den_v1alpha1_HostSpec(ref),
+		v1alpha1.ProgramStatus{}.OpenAPIModelName():                    schema_pkg_apis_den_v1alpha1_ProgramStatus(ref),
 		v1alpha1.ReportSpec{}.OpenAPIModelName():                       schema_pkg_apis_den_v1alpha1_ReportSpec(ref),
 		v1alpha1.Size{}.OpenAPIModelName():                             schema_pkg_apis_den_v1alpha1_Size(ref),
 		v1alpha1.Space{}.OpenAPIModelName():                            schema_pkg_apis_den_v1alpha1_Space(ref),
@@ -17807,11 +17808,24 @@ func schema_pkg_apis_den_v1alpha1_DenStatus(ref common.ReferenceCallback) common
 							Format:      "int64",
 						},
 					},
+					"programStatus": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ProgramStatus is what the program in the den says it is doing, one record per thing it reports on. den keeps them from the program's OSC 7501 reports and sends all of them each time, [] when there are none.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(v1alpha1.ProgramStatus{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
 		Dependencies: []string{
-			metav1.Time{}.OpenAPIModelName()},
+			metav1.Time{}.OpenAPIModelName(), v1alpha1.ProgramStatus{}.OpenAPIModelName()},
 	}
 }
 
@@ -18128,6 +18142,70 @@ func schema_pkg_apis_den_v1alpha1_HostSpec(ref common.ReferenceCallback) common.
 					},
 				},
 				Required: []string{"ssh"},
+			},
+		},
+	}
+}
+
+func schema_pkg_apis_den_v1alpha1_ProgramStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "ProgramStatus is one record a program reported to its terminal with OSC 7501 (https://www.superlogical.com/rex/docs/build/program-status): whether it is working, done, or waiting for the user.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"id": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ID names the record when a program reports on several things, as a path such as \"deploy/us-east\"; empty for the program itself.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"state": {
+						SchemaProps: spec.SchemaProps{
+							Description: "State is idle, working, done, blocked or error.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind says what a blocked program needs: permission, question or auth.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"progress": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Progress is 0-100, for working or blocked; absent when unknown.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+					"app": {
+						SchemaProps: spec.SchemaProps{
+							Description: "App names the program for machines (claude-code, cargo), not people.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"title": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Title is a short label for the record.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"msg": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Msg is one line for people: what it is doing, waiting for, or did.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"state"},
 			},
 		},
 	}

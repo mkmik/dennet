@@ -78,6 +78,11 @@ func (in HostSpec) OpenAPIModelName() string {
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ProgramStatus) OpenAPIModelName() string {
+	return "pub.mkm.den.v1alpha1.ProgramStatus"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in ReportSpec) OpenAPIModelName() string {
 	return "pub.mkm.den.v1alpha1.ReportSpec"
 }
