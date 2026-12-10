@@ -116,7 +116,47 @@ type DenStatus struct {
 	ExitCode       *int32       `json:"exitCode,omitempty"`
 	// ObservedGeneration is the spec generation den has applied.
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// ProgramStatus is what the program in the den says it is doing, one
+	// record per thing it reports on. den keeps them from the program's
+	// OSC 7501 reports and sends all of them each time, [] when there are none.
+	ProgramStatus []ProgramStatus `json:"programStatus,omitempty"`
 }
+
+// ProgramStatus is one record a program reported to its terminal with OSC 7501
+// (https://www.superlogical.com/rex/docs/build/program-status): whether it is
+// working, done, or waiting for the user.
+type ProgramStatus struct {
+	// ID names the record when a program reports on several things, as a
+	// path such as "deploy/us-east"; empty for the program itself.
+	ID string `json:"id,omitempty"`
+	// State is idle, working, done, blocked or error.
+	State ProgramState `json:"state"`
+	// Kind says what a blocked program needs: permission, question or auth.
+	Kind string `json:"kind,omitempty"`
+	// Progress is 0-100, for working or blocked; absent when unknown.
+	Progress *int32 `json:"progress,omitempty"`
+	// App names the program for machines (claude-code, cargo), not people.
+	App string `json:"app,omitempty"`
+	// Title is a short label for the record.
+	Title string `json:"title,omitempty"`
+	// Msg is one line for people: what it is doing, waiting for, or did.
+	Msg string `json:"msg,omitempty"`
+}
+
+type ProgramState string
+
+const (
+	// ProgramIdle: waiting for the user's next instruction.
+	ProgramIdle ProgramState = "idle"
+	// ProgramWorking: busy.
+	ProgramWorking ProgramState = "working"
+	// ProgramDone: finished, and the user has not looked yet.
+	ProgramDone ProgramState = "done"
+	// ProgramBlocked: cannot go on until the user acts.
+	ProgramBlocked ProgramState = "blocked"
+	// ProgramError: failed and stopped.
+	ProgramError ProgramState = "error"
+)
 
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 

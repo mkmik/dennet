@@ -82,3 +82,8 @@ why = "Deepcopy and OpenAPI for the types"
 `spec` is written by whoever creates the Den; `status` only by den.
 dennet's additions over the den PRD: `spec.hostName`,
 `spec.restartPolicy`, and the `den.mkm.pub/den` finalizer.
+
+`status.programStatus` holds what the program in the den says it is doing
+(OSC 7501: idle, working, done, blocked, error), one record per thing it
+reports on. den keeps the records and sends all of them in each status
+PATCH, `[]` when there are none, so dense can show which dens need you.
