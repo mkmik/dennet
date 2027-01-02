@@ -219,17 +219,14 @@ func denPhase(t *testing.T, c *http.Client, name string) any {
 	return status["phase"]
 }
 
-func shortLostGrace(t *testing.T) {
-	old := lostGrace
-	lostGrace = 500 * time.Millisecond
-	t.Cleanup(func() { lostGrace = old }) // runs after run's cleanup stopped dennet
-}
+// Set once for all tests: runDens can outlive Run for a moment, so a test
+// that set it back would race with it.
+func init() { lostGrace = 500 * time.Millisecond }
 
 // TestLost checks that a Den is Lost once its den is gone without a final
 // status, keeps the rest of its status, and is Running again when a den
 // reports so and stays connected.
 func TestLost(t *testing.T) {
-	shortLostGrace(t)
 	c, dir := start(t)
 	createDen(t, c, "a")
 	sock := filepath.Join(dir, "a.sock")
@@ -257,7 +254,6 @@ func TestLost(t *testing.T) {
 // TestLostNotOnExit checks that a den that hangs up and then writes its
 // final status, as den does, is never Lost.
 func TestLostNotOnExit(t *testing.T) {
-	shortLostGrace(t)
 	c, dir := start(t)
 	createDen(t, c, "a")
 	sock := filepath.Join(dir, "a.sock")
@@ -285,7 +281,6 @@ func TestLostNotOnExit(t *testing.T) {
 // TestLostRestart checks that after dennet restarts, a den that kept running
 // is still Running and one that died meanwhile is Lost.
 func TestLostRestart(t *testing.T) {
-	shortLostGrace(t)
 	dir := tempDir(t)
 	c, stopDennet := run(t, Options{StateDir: dir})
 	stops := map[string]func(){}
