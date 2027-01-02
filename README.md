@@ -69,12 +69,6 @@ starts any den or answers any Lease read, so dens that kept running are
 found, not started again; den also refuses to start a second time for the
 same Den.
 
-When a den's socket closes and its Den still says `Running` 5 seconds later,
-dennet sets `status.phase` to `Lost`: the den crashed or was killed before it
-could report `Exited`. The den dennet starts in its place normally reports
-`Running` before that, so `Lost` mostly shows when that fails or with
-`--den=`. A den that comes back sets the phase to `Running` again.
-
 dennet sends nothing on these connections, and den only counts a client
 once it attaches, so they don't change terminal sizes or attached counts.
 Two things this doesn't catch: a hung den whose socket is still open counts
@@ -89,6 +83,28 @@ as `den delete` does: den stops the program (SIGHUP, then SIGKILL after
 whose den isn't running goes right away; one whose den doesn't stop goes
 once its socket closes. This works with
 `--den=` too.
+
+## When a den ends
+
+dennet notes in a Den's status how its den ended:
+
+- The program exited, or the den was told to stop: den reports phase
+  `Exited` itself.
+- The den crashed, was killed, or the machine rebooted: it can't report
+  anything, so when its socket has been closed for 5 seconds and the phase is
+  still `Running`, dennet sets phase `Lost`. The den dennet starts in its
+  place normally reports `Running` before that, so `Lost` mostly shows when
+  that fails or with `--den=`. A den that comes back sets `Running` again.
+
+In both cases dennet sets `status.endedAt` to when it saw that, and removes
+it once the den runs again.
+
+If an `Exited` Den sets `spec.history.keepAfterExit`, dennet deletes it that
+long after `status.endedAt`, give or take a few seconds. Dens that don't set
+it are never deleted by dennet, and neither are `Lost` ones. This is an
+ordinary delete, so the Den can be brought back for `--undo-grace`, and then
+gets its whole `keepAfterExit` again. Dens that had already exited when
+dennet was upgraded to a version that does this count from the upgrade.
 
 ## Undoing deletes
 

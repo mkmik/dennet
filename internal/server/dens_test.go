@@ -239,8 +239,8 @@ func TestLost(t *testing.T) {
 
 	stop()
 	eventually(t, "crashed den is not Lost", func() bool { return denPhase(t, c, "a") == "Lost" })
-	if _, m := do(t, c, "GET", densURL+"/a", "", ""); m["status"].(map[string]any)["socket"] != sock {
-		t.Fatalf("Lost changed more than the phase: %v", m["status"])
+	if _, s := getDen(t, c, "a"); s["socket"] != sock || s["endedAt"] == nil {
+		t.Fatalf("Lost should set endedAt and keep the rest: %v", s)
 	}
 
 	fakeDen(t, sock, "")
@@ -248,6 +248,9 @@ func TestLost(t *testing.T) {
 	time.Sleep(2 * lostGrace)
 	if p := denPhase(t, c, "a"); p != "Running" {
 		t.Fatalf("den that came back: phase %v", p)
+	}
+	if _, s := getDen(t, c, "a"); s["endedAt"] != nil {
+		t.Fatalf("den that came back kept endedAt: %v", s)
 	}
 }
 

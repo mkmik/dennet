@@ -48,6 +48,8 @@ var lostGrace = 5 * time.Second
 //   - it sets status.phase to Lost on a Den that says Running but whose den
 //     has been gone for lostGrace. Only den sets it back: each den writes
 //     its whole status when it starts.
+//   - it keeps status.endedAt, and deletes Exited Dens when their time is up
+//     (see nextEnd).
 //
 // It connects to every den once before acting at all, so after a restart
 // running dens are found, not started again.
@@ -91,6 +93,7 @@ func runDens(ctx context.Context, den, socket string, leases *registry.Leases) {
 					recheck = time.After(lostGrace)
 				}
 			}
+			applyEnd(ctx, denClient, d, nextEnd(d, now), now)
 			switch {
 			case d.DeletionTimestamp != nil:
 				// A Den that can still be brought back keeps its den.
@@ -190,9 +193,10 @@ func canBeLost(d *denv1.Den, held bool) bool {
 	return d.Status.Host == "" || d.Status.Host == host
 }
 
-// markLost sets d's status.phase to Lost, unless its den may still be there
-// or anything about d changed since it was read, such as a last status from
-// its den or the first one from a new den. Then the next round decides.
+// markLost sets d's status.phase to Lost and status.endedAt to now, unless
+// its den may still be there or anything about d changed since it was read,
+// such as a last status from its den or the first one from a new den. Then
+// the next round decides.
 func markLost(ctx context.Context, c *restclient.RESTClient, d *denv1.Den) {
 	conn, err := net.DialTimeout("unix", registry.DenSocket(d), time.Second)
 	if err == nil {
@@ -205,7 +209,7 @@ func markLost(ctx context.Context, c *restclient.RESTClient, d *denv1.Den) {
 	}
 	patch, _ := json.Marshal(map[string]any{
 		"metadata": map[string]any{"uid": d.UID, "resourceVersion": d.ResourceVersion},
-		"status":   map[string]any{"phase": denv1.DenLost},
+		"status":   map[string]any{"phase": denv1.DenLost, "endedAt": metav1.Now()},
 	})
 	err = c.Patch(types.MergePatchType).Namespace(d.Namespace).Resource("dens").Name(d.Name).SubResource("status").Body(patch).Do(ctx).Error()
 	switch {
