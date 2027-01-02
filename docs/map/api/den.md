@@ -42,8 +42,8 @@ needs = ["/controllers/finalizer"]
 
 [[feature]]
 id = "lost"
-title = "Phase Lost when the den's socket closes"
-status = "todo"
+title = "Phase Lost when the den's socket closes without a final status"
+status = "done"
 milestone = "m3"
 needs = ["/controllers/liveness"]
 
@@ -79,7 +79,8 @@ on = "/core/codegen"
 why = "Deepcopy and OpenAPI for the types"
 +++
 
-`spec` is written by whoever creates the Den; `status` only by den.
+`spec` is written by whoever creates the Den; `status` only by den,
+except that dennet sets `status.phase` to `Lost`.
 dennet's additions over the den PRD: `spec.hostName`,
 `spec.restartPolicy`, and the `den.mkm.pub/den` finalizer.
 

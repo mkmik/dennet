@@ -97,7 +97,9 @@ const (
 	DenRunning DenPhase = "Running"
 	DenExited  DenPhase = "Exited"
 	DenFailed  DenPhase = "Failed"
-	// DenLost is set by dennet when the den's socket closes.
+	// DenLost is set by dennet when the den's socket closes and the den
+	// hasn't reported Exited (it crashed, or the machine rebooted). A den
+	// that comes back sets Running again.
 	DenLost DenPhase = "Lost"
 )
 

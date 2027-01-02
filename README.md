@@ -69,6 +69,12 @@ starts any den or answers any Lease read, so dens that kept running are
 found, not started again; den also refuses to start a second time for the
 same Den.
 
+When a den's socket closes and its Den still says `Running` 5 seconds later,
+dennet sets `status.phase` to `Lost`: the den crashed or was killed before it
+could report `Exited`. The den dennet starts in its place normally reports
+`Running` before that, so `Lost` mostly shows when that fails or with
+`--den=`. A den that comes back sets the phase to `Running` again.
+
 dennet sends nothing on these connections, and den only counts a client
 once it attaches, so they don't change terminal sizes or attached counts.
 Two things this doesn't catch: a hung den whose socket is still open counts
