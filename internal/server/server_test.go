@@ -62,7 +62,10 @@ func TestDenProtocol(t *testing.T) {
 
 	events := watch(t, c, base+"?watch=true&fieldSelector=metadata.name%3Dbuild&resourceVersion="+rv)
 
-	patch := `{"metadata":{"uid":"` + uid + `"},"status":{"phase":"Running","pid":42}}`
+	// Without a den there, dennet would make it Lost.
+	running := filepath.Join(dir, "running.sock")
+	fakeDen(t, running, "")
+	patch := `{"metadata":{"uid":"` + uid + `"},"status":{"phase":"Running","pid":42,"socket":"` + running + `"}}`
 	if code, m := do("PATCH", base+"/build/status", "application/merge-patch+json", patch); code != 200 {
 		t.Fatalf("status patch: %d %v", code, m)
 	}

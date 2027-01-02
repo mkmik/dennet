@@ -200,12 +200,157 @@ func TestNeedsDen(t *testing.T) {
 		{"new", den(""), false, true},
 		{"running", den(denv1.DenRunning), true, false},
 		{"gone", den(denv1.DenRunning), false, true},
+		{"lost", den(denv1.DenLost), false, true},
 		{"exited", den(denv1.DenExited), false, false},
 		{"failed", den(denv1.DenFailed), false, false},
 		{"deleting", deleting, false, false},
 		{"other host", elsewhere, false, false},
 	} {
 		if got := needsDen(c.d, c.held); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func denPhase(t *testing.T, c *http.Client, name string) any {
+	t.Helper()
+	_, m := do(t, c, "GET", densURL+"/"+name, "", "")
+	status, _ := m["status"].(map[string]any)
+	return status["phase"]
+}
+
+// Set once for all tests: runDens can outlive Run for a moment, so a test
+// that set it back would race with it.
+func init() { lostGrace = 500 * time.Millisecond }
+
+// TestLost checks that a Den is Lost once its den is gone without a final
+// status, keeps the rest of its status, and is Running again when a den
+// reports so and stays connected.
+func TestLost(t *testing.T) {
+	c, dir := start(t)
+	createDen(t, c, "a")
+	sock := filepath.Join(dir, "a.sock")
+	stop, _ := fakeDen(t, sock, "")
+	setSocket(t, c, "a", sock)
+	time.Sleep(2 * lostGrace)
+	if p := denPhase(t, c, "a"); p != "Running" {
+		t.Fatalf("running den: phase %v", p)
+	}
+
+	stop()
+	eventually(t, "crashed den is not Lost", func() bool { return denPhase(t, c, "a") == "Lost" })
+	if _, s := getDen(t, c, "a"); s["socket"] != sock || s["endedAt"] == nil {
+		t.Fatalf("Lost should set endedAt and keep the rest: %v", s)
+	}
+
+	fakeDen(t, sock, "")
+	setSocket(t, c, "a", sock)
+	time.Sleep(2 * lostGrace)
+	if p := denPhase(t, c, "a"); p != "Running" {
+		t.Fatalf("den that came back: phase %v", p)
+	}
+	if _, s := getDen(t, c, "a"); s["endedAt"] != nil {
+		t.Fatalf("den that came back kept endedAt: %v", s)
+	}
+}
+
+// TestLostNotOnExit checks that a den that hangs up and then writes its
+// final status, as den does, is never Lost.
+func TestLostNotOnExit(t *testing.T) {
+	c, dir := start(t)
+	createDen(t, c, "a")
+	sock := filepath.Join(dir, "a.sock")
+	stop, _ := fakeDen(t, sock, "")
+	setSocket(t, c, "a", sock)
+	eventually(t, "no Lease", func() bool { code, _ := do(t, c, "GET", leasesURL+"/a", "", ""); return code == 200 })
+
+	_, m := do(t, c, "GET", densURL, "", "")
+	rv := m["metadata"].(map[string]any)["resourceVersion"].(string)
+	events := watch(t, c, densURL+"?watch=true&resourceVersion="+rv)
+	stop()
+	time.Sleep(lostGrace / 5)
+	if code, m := do(t, c, "PATCH", densURL+"/a/status", "application/merge-patch+json", `{"status":{"phase":"Exited","exitCode":0}}`); code != 200 {
+		t.Fatalf("status patch: %d %v", code, m)
+	}
+	if e := next(t, events); e.Object["status"].(map[string]any)["phase"] != "Exited" {
+		t.Fatalf("want Exited first, got %v", e)
+	}
+	time.Sleep(2 * lostGrace)
+	if p := denPhase(t, c, "a"); p != "Exited" {
+		t.Fatalf("den that exited: phase %v", p)
+	}
+}
+
+// TestLostRestart checks that after dennet restarts, a den that kept running
+// is still Running and one that died meanwhile is Lost.
+func TestLostRestart(t *testing.T) {
+	dir := tempDir(t)
+	c, stopDennet := run(t, Options{StateDir: dir})
+	stops := map[string]func(){}
+	for _, name := range []string{"a", "b"} {
+		createDen(t, c, name)
+		sock := filepath.Join(dir, name+".sock")
+		stops[name], _ = fakeDen(t, sock, "")
+		setSocket(t, c, name, sock)
+	}
+	stopDennet()
+	stops["b"]()
+
+	c, _ = run(t, Options{StateDir: dir})
+	eventually(t, "den that died while dennet was down is not Lost", func() bool { return denPhase(t, c, "b") == "Lost" })
+	time.Sleep(lostGrace)
+	if p := denPhase(t, c, "a"); p != "Running" {
+		t.Fatalf("den that kept running: phase %v", p)
+	}
+}
+
+// TestLostStale checks that a Lost decided on an old Den doesn't replace a
+// status written since.
+func TestLostStale(t *testing.T) {
+	c, dir := start(t)
+	createDen(t, c, "a")
+	sock := filepath.Join(dir, "a.sock") // nothing listens here
+	setSocket(t, c, "a", sock)
+	client := localClient(filepath.Join(dir, "s"), denv1.SchemeGroupVersion)
+	var old denv1.Den
+	if err := client.Get().Namespace("p").Resource("dens").Name("a").Do(t.Context()).Into(&old); err != nil {
+		t.Fatal(err)
+	}
+	if code, m := do(t, c, "PATCH", densURL+"/a/status", "application/merge-patch+json", `{"status":{"title":"new"}}`); code != 200 {
+		t.Fatalf("status patch: %d %v", code, m)
+	}
+	markLost(t.Context(), client, &old)
+	if p := denPhase(t, c, "a"); p != "Running" {
+		t.Fatalf("phase %v", p)
+	}
+}
+
+func TestCanBeLost(t *testing.T) {
+	host, _ := os.Hostname()
+	den := func(phase denv1.DenPhase, host string) *denv1.Den {
+		return &denv1.Den{Status: denv1.DenStatus{Phase: phase, Host: host}}
+	}
+	deleting := den(denv1.DenRunning, host)
+	deleting.DeletionTimestamp = &metav1.Time{}
+	elsewhere := den(denv1.DenRunning, "")
+	elsewhere.Spec.HostName = "box"
+	for _, c := range []struct {
+		name string
+		d    *denv1.Den
+		held bool
+		want bool
+	}{
+		{"gone", den(denv1.DenRunning, host), false, true},
+		{"connected", den(denv1.DenRunning, host), true, false},
+		{"new", den("", ""), false, false},
+		{"exited", den(denv1.DenExited, host), false, false},
+		{"failed", den(denv1.DenFailed, host), false, false},
+		{"already lost", den(denv1.DenLost, host), false, false},
+		{"deleting", deleting, false, false},
+		{"other host", elsewhere, false, false},
+		{"reports from another machine", den(denv1.DenRunning, host+"-other"), false, false},
+	} {
+		if got := canBeLost(c.d, c.held); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}

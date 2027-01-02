@@ -139,6 +139,10 @@ func (in *DenStatus) DeepCopyInto(out *DenStatus) {
 		*out = new(int32)
 		**out = **in
 	}
+	if in.EndedAt != nil {
+		in, out := &in.EndedAt, &out.EndedAt
+		*out = (*in).DeepCopy()
+	}
 	if in.ProgramStatus != nil {
 		in, out := &in.ProgramStatus, &out.ProgramStatus
 		*out = make([]ProgramStatus, len(*in))

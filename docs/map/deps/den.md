@@ -26,9 +26,10 @@ milestone = "m2"
 
 [[feature]]
 id = "status"
-title = "--status URL: merge PATCH dens/status, conditional on metadata.uid"
-status = "todo"
+title = "Merge PATCH dens/status, conditional on metadata.uid"
+status = "done"
 milestone = "m2"
+note = "den derives the URL from den apply -f URL; it doesn't report when the program exited, so dennet notes that"
 
 [[feature]]
 id = "deletion"

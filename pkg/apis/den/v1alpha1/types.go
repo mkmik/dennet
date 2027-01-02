@@ -8,7 +8,8 @@ import (
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
 // Den is one background terminal session, run by a den process.
-// spec is written by whoever creates the Den; status is written only by den.
+// spec is written by whoever creates the Den; status is written by den, except
+// for endedAt and phase Lost, which are dennet's.
 type Den struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -54,7 +55,9 @@ type Size struct {
 type HistorySpec struct {
 	// MemoryLines is the scrollback kept in memory. Defaults to 5000.
 	MemoryLines int32 `json:"memoryLines,omitempty"`
-	// KeepAfterExit is how long an exited den keeps its socket and history.
+	// KeepAfterExit is how long an exited den keeps its socket and history,
+	// and how long after status.endedAt dennet deletes an Exited Den. Unset means
+	// den's default for the former, and that dennet never deletes the Den.
 	KeepAfterExit *metav1.Duration `json:"keepAfterExit,omitempty"`
 }
 
@@ -97,7 +100,8 @@ const (
 	DenRunning DenPhase = "Running"
 	DenExited  DenPhase = "Exited"
 	DenFailed  DenPhase = "Failed"
-	// DenLost is set by dennet when the den's socket closes.
+	// DenLost is set by dennet when the den's socket closes and den hadn't
+	// reported Exited: it crashed, was killed, or the machine rebooted.
 	DenLost DenPhase = "Lost"
 )
 
@@ -114,6 +118,10 @@ type DenStatus struct {
 	CWD            string       `json:"cwd,omitempty"`
 	LastOutputTime *metav1.Time `json:"lastOutputTime,omitempty"`
 	ExitCode       *int32       `json:"exitCode,omitempty"`
+	// EndedAt is when dennet saw that the den's program had ended: phase
+	// Exited, Failed or Lost. dennet sets it, not den, so it can be later
+	// than the end if dennet wasn't running then. Absent while it runs.
+	EndedAt *metav1.Time `json:"endedAt,omitempty"`
 	// ObservedGeneration is the spec generation den has applied.
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 	// ProgramStatus is what the program in the den says it is doing, one

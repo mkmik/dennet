@@ -17538,7 +17538,7 @@ func schema_pkg_apis_den_v1alpha1_Den(ref common.ReferenceCallback) common.OpenA
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Den is one background terminal session, run by a den process. spec is written by whoever creates the Den; status is written only by den.",
+				Description: "Den is one background terminal session, run by a den process. spec is written by whoever creates the Den; status is written by den, except for endedAt and phase Lost, which are dennet's.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -17801,6 +17801,12 @@ func schema_pkg_apis_den_v1alpha1_DenStatus(ref common.ReferenceCallback) common
 							Format: "int32",
 						},
 					},
+					"endedAt": {
+						SchemaProps: spec.SchemaProps{
+							Description: "EndedAt is when dennet saw that the den's program had ended: phase Exited, Failed or Lost. dennet sets it, not den, so it can be later than the end if dennet wasn't running then. Absent while it runs.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
+						},
+					},
 					"observedGeneration": {
 						SchemaProps: spec.SchemaProps{
 							Description: "ObservedGeneration is the spec generation den has applied.",
@@ -18012,7 +18018,7 @@ func schema_pkg_apis_den_v1alpha1_HistorySpec(ref common.ReferenceCallback) comm
 					},
 					"keepAfterExit": {
 						SchemaProps: spec.SchemaProps{
-							Description: "KeepAfterExit is how long an exited den keeps its socket and history.",
+							Description: "KeepAfterExit is how long an exited den keeps its socket and history, and how long after status.endedAt dennet deletes an Exited Den. Unset means den's default for the former, and that dennet never deletes the Den.",
 							Ref:         ref(metav1.Duration{}.OpenAPIModelName()),
 						},
 					},
